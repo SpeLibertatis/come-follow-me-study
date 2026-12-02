@@ -44,7 +44,7 @@ def compare(path, expected_file, cache_key):
             if response.read(len(expected) + 1) != expected:
                 return 'published bytes differ from the verified source'
     except HTTPError as error:
-        if expected_file is None and error.code == 404:
+        if expected_file is None and error.code == 404 and error.geturl() == location:
             return None
         return f'HTTP {error.code}'
     except (OSError, URLError) as error:
@@ -52,7 +52,7 @@ def compare(path, expected_file, cache_key):
     return None
 
 
-def main(attempts=3):
+def main(attempts=5):
     allowed = {'': ROOT / 'index.html'}
     allowed.update({name: ROOT / name for name in read_manifest(ROOT)})
     checks = {**allowed, **dict.fromkeys(EXCLUDED)}
@@ -65,9 +65,11 @@ def main(attempts=3):
             print(f'Passed {len(allowed)} student URL checks and {len(EXCLUDED)} exclusion checks.')
             return 0
         if number < attempts - 1:
-            print(f'{len(failures)} checks pending propagation, attempt {number + 1}/{attempts}.', flush=True)
+            print(f'{len(failures)} checks unresolved, attempt {number + 1}/{attempts}.', flush=True)
+            for name, error in failures:
+                print(f'{name or "/"}: {error}', flush=True)
             checks = {name: checks[name] for name, _ in failures}
-            sleep(5)
+            sleep(min(5 * 2 ** number, 20))
     for name, error in failures:
         print(f'{name or "/"}: {error}')
     return 1
@@ -75,5 +77,5 @@ def main(attempts=3):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--attempts', type=int, default=3, choices=(1, 2, 3))
+    parser.add_argument('--attempts', type=int, default=5, choices=range(1, 6))
     raise SystemExit(main(parser.parse_args().attempts))
